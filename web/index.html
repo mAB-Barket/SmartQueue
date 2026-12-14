@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartQueue — Predictive Task Router</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-alt: #162033;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.16);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .container { max-width: 1260px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+    header {
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .brand h1 { font-size: 1.65rem; letter-spacing: -0.02em; }
+    .brand p { color: var(--muted); font-size: 0.92rem; margin-top: 2px; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .badge {
+      font-size: 0.75rem; padding: 3px 9px; border-radius: 999px;
+      background: #0f172a; border: 1px solid var(--border); color: var(--muted);
+    }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      cursor: pointer; border: 1px solid var(--border); border-radius: 8px;
+      padding: 9px 14px; font-size: 0.88rem; font-weight: 600;
+      background: #273549; color: var(--text); transition: 0.15s;
+    }
+    button:hover:not(:disabled) { background: #334560; transform: translateY(-1px); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary { background: var(--green); color: #052e16; border-color: var(--green); }
+    button.primary:hover:not(:disabled) { background: #4ade80; }
+    button.accent { background: var(--blue); color: #fff; border-color: var(--blue); }
+    button.accent:hover:not(:disabled) { background: #60a5fa; }
+
+    .status-bar {
+      display: none; align-items: center; gap: 10px;
+      background: rgba(59, 130, 246, 0.15); border: 1px solid var(--blue);
+      padding: 10px 16px; border-radius: 10px; font-size: 0.9rem;
+    }
+    .status-bar.show { display: flex; }
+    .spinner {
+      width: 16px; height: 16px; border: 2px solid var(--blue);
+      border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px;
+    }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; margin-bottom: 16px;
+    }
+    .card h2 { font-size: 1.15rem; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; }
+
+    /* Interactive AI Router */
+    .router-grid { display: grid; grid-template-columns: 1fr 1.35fr; gap: 20px; align-items: center; }
+    @media (max-width: 900px) { .router-grid { grid-template-columns: 1fr; } }
+    .controls { display: flex; flex-direction: column; gap: 14px; }
+    .control-row { display: flex; flex-direction: column; gap: 6px; }
+    .control-label { display: flex; justify-content: space-between; font-size: 0.88rem; }
+    .control-label strong { color: var(--blue); }
+    input[type="range"] { width: 100%; accent-color: var(--blue); }
+    .toggles { display: flex; gap: 16px; flex-wrap: wrap; }
+    .toggle {
+      display: flex; align-items: center; gap: 8px; font-size: 0.88rem;
+      background: var(--panel-alt); padding: 8px 12px; border-radius: 8px;
+      border: 1px solid var(--border); cursor: pointer;
+    }
+    .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+    .presets button { font-size: 0.78rem; padding: 5px 10px; }
+
+    .flow-diagram {
+      display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center;
+      background: var(--panel-alt); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px;
+    }
+    .flow-box {
+      border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+      background: var(--panel); text-align: center;
+    }
+    .flow-box h3 { font-size: 0.92rem; margin-bottom: 6px; }
+    .prob-big { font-size: 1.6rem; font-weight: 800; }
+    .lanes-col { display: flex; flex-direction: column; gap: 12px; }
+    .lane-box {
+      border: 2px solid var(--border); border-radius: 10px; padding: 12px;
+      background: var(--panel); opacity: 0.45; transition: 0.2s;
+    }
+    .lane-box.active-fast {
+      opacity: 1; border-color: var(--green); background: var(--green-soft);
+      box-shadow: 0 0 18px rgba(34, 197, 94, 0.25);
+    }
+    .lane-box.active-slow {
+      opacity: 1; border-color: var(--red); background: var(--red-soft);
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.25);
+    }
+    .lane-title { font-weight: 700; font-size: 0.92rem; display: flex; justify-content: space-between; }
+    .lane-workers { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+    .arrow { font-size: 1.5rem; color: var(--muted); text-align: center; }
+
+    /* KPI Comparison */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 14px; }
+    .kpi-card {
+      background: var(--panel-alt); border: 1px solid var(--border);
+      border-radius: 12px; padding: 15px;
+    }
+    .kpi-title { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-main { font-size: 1.55rem; font-weight: 800; margin: 6px 0 4px; color: var(--green); }
+    .kpi-delta { font-size: 0.82rem; color: var(--text); margin-bottom: 10px; }
+    .bar-row { display: flex; align-items: center; gap: 8px; font-size: 0.76rem; margin-top: 5px; }
+    .bar-label { width: 58px; color: var(--muted); }
+    .bar-track { flex: 1; height: 8px; background: #0f172a; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .bar-val { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* Timeline Canvas */
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .timeline-meta {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 10px; font-size: 0.85rem; color: var(--muted);
+    }
+    .legend { display: flex; gap: 16px; align-items: center; }
+    .dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; margin-right: 5px; vertical-align: middle; }
+    .canvas-wrap { position: relative; background: #0b1220; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    canvas { width: 100%; height: 290px; display: block; }
+    .tooltip {
+      position: absolute; pointer-events: none; display: none;
+      background: rgba(15, 23, 42, 0.96); border: 1px solid var(--blue);
+      border-radius: 8px; padding: 8px 10px; font-size: 0.78rem;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.45); z-index: 10; white-space: nowrap;
+    }
+
+    /* Bottom Grid: Charts & Console */
+    .bottom-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+    @media (max-width: 960px) { .bottom-grid { grid-template-columns: 1fr; } }
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 650px) { .charts-grid { grid-template-columns: 1fr; } }
+    .chart-img {
+      width: 100%; border-radius: 8px; border: 1px solid var(--border);
+      background: #fff; cursor: zoom-in;
+    }
+    pre.console {
+      background: #090e1a; border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem; color: #cbd5e1; max-height: 310px; overflow: auto;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="brand">
+      <h1>SmartQueue: Predictive Task Router</h1>
+      <p>OS Lab Project — Live C Dispatcher, Forked Worker Pool &amp; Logistic Regression Scheduler</p>
+      <div class="badges">
+        <span class="badge">fork() &amp; wait()</span>
+        <span class="badge">POSIX Pipes</span>
+        <span class="badge">mmap() Shared Memory</span>
+        <span class="badge">Semaphores</span>
+        <span class="badge">scikit-learn Logistic Regression</span>
+      </div>
+    </div>
+    <div class="actions">
+      <button onclick="trainModel()">1. Train AI Model</button>
+      <button class="primary" onclick="runMode('all')">2. Run All 3 Benchmarks</button>
+      <button onclick="runMode('rr')">Run RR</button>
+      <button onclick="runMode('random')">Run Random</button>
+      <button class="accent" onclick="runMode('smart')">Run SmartQueue</button>
+      <button onclick="runMode('rule')">Run Rule Backup</button>
+    </div>
+  </header>
+
+  <div id="statusBar" class="status-bar">
+    <div class="spinner"></div>
+    <span id="statusText">Running C worker processes...</span>
+  </div>
+
+  <!-- Interactive AI Sandbox -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Interactive AI Router (Try Predicting a Task Live)</h2>
+        <div class="subtitle">Uses the exact weights exported from scikit-learn (<code>data/model_params.txt</code>) that the C dispatcher executes</div>
+      </div>
+      <div class="presets">
+        <button onclick="applyPreset(0, 120, 0, 0)">Quick API Request</button>
+        <button onclick="applyPreset(1, 700, 1, 0)">Borderline Job</button>
+        <button onclick="applyPreset(3, 3800, 1, 1)">Heavy Compile / Batch</button>
+      </div>
+    </div>
+    <div class="router-grid">
+      <div class="controls">
+        <div class="control-row">
+          <div class="control-label"><span>Task Type (0 = Lightweight → 3 = Compute/Batch)</span><strong id="valType">0</strong></div>
+          <input id="inType" type="range" min="0" max="3" step="1" value="0" oninput="updatePrediction()">
+        </div>
+        <div class="control-row">
+          <div class="control-label"><span>Input Size (KB)</span><strong id="valSize">150 KB</strong></div>
+          <input id="inSize" type="range" min="10" max="6000" step="10" value="150" oninput="updatePrediction()">
+        </div>
+        <div class="toggles">
+          <label class="toggle"><input id="inIo" type="checkbox" onchange="updatePrediction()"> Heavy Disk/Network I/O Flag</label>
+          <label class="toggle"><input id="inBatch" type="checkbox" onchange="updatePrediction()"> Background Batch Flag</label>
+        </div>
+      </div>
+
+      <div class="flow-diagram">
+        <div class="flow-box">
+          <h3>Dispatcher AI Score</h3>
+          <div id="predProb" class="prob-big">--%</div>
+          <div class="subtitle">P(Heavy Task)</div>
+          <div id="predVerdict" style="margin-top:6px; font-weight:700; font-size:0.85rem;">Waiting for model...</div>
+        </div>
+        <div class="arrow">➜</div>
+        <div class="lanes-col">
+          <div id="fastLaneBox" class="lane-box">
+            <div class="lane-title"><span>⚡ FAST LANE</span><span>P &lt; 0.50</span></div>
+            <div class="lane-workers">Workers 0 &amp; 1 · Protected by <code>fast_lane_mutex</code></div>
+          </div>
+          <div id="slowLaneBox" class="lane-box">
+            <div class="lane-title"><span>🧱 SLOW LANE</span><span>P ≥ 0.50</span></div>
+            <div class="lane-workers">Workers 2, 3, 4 &amp; 5 · Protected by <code>slow_lane_mutex</code></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Benchmark KPIs -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>3-Way Performance Comparison</h2>
+        <div class="subtitle">Exact measurements from running all 120 mixed tasks through your compiled C engine</div>
+      </div>
+    </div>
+    <div id="kpiGrid" class="kpi-grid">
+      <div class="subtitle">Click <strong>Run All 3 Benchmarks</strong> above to populate results.</div>
+    </div>
+  </section>
+
+  <!-- Real Worker Process Timeline -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Live Worker Process Timeline (Real C Execution Trace)</h2>
+        <div class="subtitle">Visualizes all 6 forked worker processes over time — compare how Quick tasks get blocked in Round-Robin vs. SmartQueue</div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <div class="tabs" id="modeTabs">
+          <button class="tab" data-mode="rr" onclick="selectTimelineMode('rr')">Round-Robin</button>
+          <button class="tab" data-mode="random" onclick="selectTimelineMode('random')">Two-Lane Random</button>
+          <button class="tab active" data-mode="smart" onclick="selectTimelineMode('smart')">SmartQueue (AI)</button>
+          <button class="tab" data-mode="rule" onclick="selectTimelineMode('rule')">Rule Backup</button>
+        </div>
+        <button class="primary" onclick="toggleReplay()" id="replayBtn">▶ Replay Execution</button>
+      </div>
+    </div>
+    <div class="timeline-meta">
+      <div class="legend">
+        <span><span class="dot" style="background:#22c55e;"></span>Quick Task (20–45 ms)</span>
+        <span><span class="dot" style="background:#ef4444;"></span>Heavy Task (260–420 ms)</span>
+      </div>
+      <div id="timelineSummary">Hover any task block for exact wait &amp; turnaround times.</div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="timelineCanvas"></canvas>
+      <div id="tooltip" class="tooltip"></div>
+    </div>
+  </section>
+
+  <!-- Bottom: Matplotlib Charts + Live C Console Output -->
+  <div class="bottom-grid">
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Report-Ready Matplotlib Graphs</h2>
+          <div class="subtitle">Click any graph to open full size in a new tab</div>
+        </div>
+      </div>
+      <div id="chartsArea" class="charts-grid">
+        <div class="subtitle">Run All 3 Benchmarks to generate graphs.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Live C &amp; Python Terminal Output</h2>
+          <div class="subtitle">Real stdout captured from Ubuntu subprocesses</div>
+        </div>
+      </div>
+      <pre id="consoleOut" class="console">Dashboard ready. Click "Run All 3 Benchmarks" or any mode button to execute ./smartqueue live.</pre>
+    </section>
+  </div>
+</div>
+
+<script>
+  let appState = { model: null, modes: {}, charts: [] };
+  let activeMode = "smart";
+  let drawnRects = [];
+  let replayAnim = null;
+  let replayTime = null;
+
+  function setBusy(busy, message) {
+    document.querySelectorAll("header button").forEach(b => b.disabled = busy);
+    const bar = document.getElementById("statusBar");
+    document.getElementById("statusText").textContent = message || "Working...";
+    bar.classList.toggle("show", busy);
+  }
+
+  async function fetchStatus() {
+    const res = await fetch("/api/status");
+    appState = await res.json();
+    renderAll();
+  }
+
+  async function trainModel() {
+    setBusy(true, "Generating synthetic task traces and training scikit-learn Logistic Regression...");
+    try {
+      const res = await fetch("/api/train", { method: "POST" });
+      const data = await res.json();
+      document.getElementById("consoleOut").textContent = data.ok ? data.output : ("ERROR:\n" + data.error);
+      if (data.state) appState = data.state;
+      renderAll();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runMode(mode) {
+    const label = mode === "all"
+      ? "Running Round-Robin, Two-Lane Random & SmartQueue C worker pools + plotting graphs..."
+      : `Executing ./smartqueue ${mode} (6 forked C worker processes)...`;
+    setBusy(true, label);
+    try {
+      const res = await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode })
+      });
+      const data = await res.json();
+      document.getElementById("consoleOut").textContent = data.ok ? data.output : ("ERROR:\n" + data.error);
+      if (data.state) appState = data.state;
+      if (mode !== "all" && appState.modes[mode]) activeMode = mode;
+      else if (appState.modes.smart) activeMode = "smart";
+      stopReplay();
+      renderAll();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function applyPreset(type, size, io, batch) {
+    document.getElementById("inType").value = type;
+    document.getElementById("inSize").value = size;
+    document.getElementById("inIo").checked = !!io;
+    document.getElementById("inBatch").checked = !!batch;
+    updatePrediction();
+  }
+
+  function updatePrediction() {
+    const type = Number(document.getElementById("inType").value);
+    const size = Number(document.getElementById("inSize").value);
+    const io = document.getElementById("inIo").checked ? 1 : 0;
+    const batch = document.getElementById("inBatch").checked ? 1 : 0;
+
+    document.getElementById("valType").textContent = type;
+    document.getElementById("valSize").textContent = size + " KB";
+
+    const m = appState.model;
+    const fastBox = document.getElementById("fastLaneBox");
+    const slowBox = document.getElementById("slowLaneBox");
+    fastBox.classList.remove("active-fast");
+    slowBox.classList.remove("active-slow");
+
+    if (!m) {
+      document.getElementById("predProb").textContent = "--%";
+      document.getElementById("predVerdict").textContent = "Train model first";
+      return;
+    }
+
+    const feats = [type, size, io, batch];
+    let z = m.bias;
+    for (let i = 0; i < 4; i++) {
+      z += m.weights[i] * ((feats[i] - m.mean[i]) / m.scale[i]);
+    }
+    const prob = 1.0 / (1.0 + Math.exp(-z));
+    const isHeavy = prob >= 0.5;
+
+    const probEl = document.getElementById("predProb");
+    probEl.textContent = (prob * 100).toFixed(1) + "%";
+    probEl.style.color = isHeavy ? "#ef4444" : "#22c55e";
+
+    const verdictEl = document.getElementById("predVerdict");
+    verdictEl.textContent = isHeavy ? "Predicted: HEAVY → Slow Lane" : "Predicted: QUICK → Fast Lane";
+    verdictEl.style.color = isHeavy ? "#fca5a5" : "#86efac";
+
+    if (isHeavy) slowBox.classList.add("active-slow");
+    else fastBox.classList.add("active-fast");
+  }
+
+  function renderKPIs() {
+    const grid = document.getElementById("kpiGrid");
+    const rr = appState.modes.rr?.metrics;
+    const rand = appState.modes.random?.metrics;
+    const smart = appState.modes.smart?.metrics;
+
+    if (!rr && !rand && !smart) {
+      grid.innerHTML = `<div class="subtitle">Click <strong>Run All 3 Benchmarks</strong> above to populate results.</div>`;
+      return;
+    }
+
+    const cards = [
+      { title: "Quick Task Wait", key: "quick_wait", unit: "s", lowerBetter: true, digits: 4 },
+      { title: "Overall Avg Wait", key: "avg_wait", unit: "s", lowerBetter: true, digits: 4 },
+      { title: "Avg Turnaround", key: "avg_turnaround", unit: "s", lowerBetter: true, digits: 4 },
+      { title: "Throughput", key: "throughput", unit: " t/s", lowerBetter: false, digits: 1 },
+      { title: "Jain's Fairness", key: "fairness", unit: "", lowerBetter: false, digits: 4 },
+    ];
+
+    grid.innerHTML = cards.map(c => {
+      const vals = {
+        rr: rr ? rr[c.key] : 0,
+        random: rand ? rand[c.key] : 0,
+        smart: smart ? smart[c.key] : 0,
+      };
+      const maxV = Math.max(vals.rr, vals.random, vals.smart, 0.0001);
+      let deltaHtml = "Run all 3 modes for delta";
+      if (rr && smart && rr[c.key] > 0) {
+        const pct = ((smart[c.key] - rr[c.key]) / rr[c.key]) * 100;
+        const good = c.lowerBetter ? pct < 0 : pct > 0;
+        deltaHtml = `<span style="color:${good ? '#4ade80' : '#f87171'}; font-weight:700;">${pct > 0 ? '+' : ''}${pct.toFixed(1)}%</span> vs Round-Robin`;
+      }
+      const mainVal = smart ? smart[c.key].toFixed(c.digits) + c.unit : "--";
+
+      const rows = [
+        { label: "RR", val: vals.rr, color: "#3b82f6", exists: !!rr },
+        { label: "Random", val: vals.random, color: "#f59e0b", exists: !!rand },
+        { label: "SmartQ", val: vals.smart, color: "#22c55e", exists: !!smart },
+      ].map(r => `
+        <div class="bar-row">
+          <span class="bar-label">${r.label}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${r.exists ? (r.val / maxV * 100).toFixed(1) : 0}%; background:${r.color};"></div></div>
+          <span class="bar-val">${r.exists ? r.val.toFixed(c.digits === 1 ? 1 : 3) : '--'}</span>
+        </div>
+      `).join("");
+
+      return `
+        <div class="kpi-card">
+          <div class="kpi-title">${c.title}</div>
+          <div class="kpi-main">${mainVal}</div>
+          <div class="kpi-delta">${deltaHtml}</div>
+          ${rows}
+        </div>
+      `;
+    }).join("");
+  }
+
+  function selectTimelineMode(mode) {
+    activeMode = mode;
+    stopReplay();
+    renderTimelineTabs();
+    drawTimeline();
+  }
+
+  function renderTimelineTabs() {
+    document.querySelectorAll("#modeTabs .tab").forEach(btn => {
+      const m = btn.dataset.mode;
+      btn.classList.toggle("active", m === activeMode);
+      btn.disabled = !appState.modes[m];
+    });
+  }
+
+  function drawTimeline(cursorSec = null) {
+    const canvas = document.getElementById("timelineCanvas");
+    const ctx = canvas.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.scale(dpr, dpr);
+
+    const W = rect.width;
+    const H = rect.height;
+    ctx.clearRect(0, 0, W, H);
+    drawnRects = [];
+
+    const modeData = appState.modes[activeMode];
+    if (!modeData) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "14px system-ui";
+      ctx.fillText("No trace loaded for this mode yet. Click a Run button above.", 20, 40);
+      return;
+    }
+
+    const m = modeData.metrics;
+    const maxT = m.elapsed || 1.0;
+    const padL = 112, padR = 18, padT = 18, padB = 30;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const rowH = plotH / 6;
+    const isTwoLane = activeMode !== "rr";
+
+    // Highlight Fast vs Slow lane bands in two-lane modes
+    if (isTwoLane) {
+      ctx.fillStyle = "rgba(34, 197, 94, 0.06)";
+      ctx.fillRect(padL, padT, plotW, rowH * 2);
+      ctx.fillStyle = "rgba(239, 68, 68, 0.05)";
+      ctx.fillRect(padL, padT + rowH * 2, plotW, rowH * 4);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padL, padT + rowH * 2);
+      ctx.lineTo(W - padR, padT + rowH * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Worker row labels & horizontal grid
+    ctx.font = "600 12px system-ui";
+    for (let w = 0; w < 6; w++) {
+      const y = padT + w * rowH;
+      ctx.strokeStyle = "rgba(51, 65, 85, 0.55)";
+      ctx.beginPath();
+      ctx.moveTo(padL, y + rowH);
+      ctx.lineTo(W - padR, y + rowH);
+      ctx.stroke();
+
+      const tag = isTwoLane ? (w < 2 ? "FAST" : "SLOW") : "RR";
+      ctx.fillStyle = isTwoLane ? (w < 2 ? "#4ade80" : "#fca5a5") : "#93c5fd";
+      ctx.fillText(`Worker ${w} (${tag})`, 8, y + rowH * 0.58);
+    }
+
+    // Time axis ticks
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "11px system-ui";
+    const ticks = 6;
+    for (let i = 0; i <= ticks; i++) {
+      const t = (maxT * i) / ticks;
+      const x = padL + (t / maxT) * plotW;
+      ctx.strokeStyle = "rgba(51, 65, 85, 0.35)";
+      ctx.beginPath();
+      ctx.moveTo(x, padT);
+      ctx.lineTo(x, padT + plotH);
+      ctx.stroke();
+      ctx.fillText(t.toFixed(2) + "s", x - 12, H - 10);
+    }
+
+    // Draw task execution bars
+    let completedCount = 0;
+    for (const task of modeData.tasks) {
+      if (cursorSec !== null && task.start_rel > cursorSec) continue;
+      const endT = cursorSec !== null ? Math.min(task.finish_rel, cursorSec) : task.finish_rel;
+      if (cursorSec === null || task.finish_rel <= cursorSec) completedCount++;
+
+      const x = padL + (task.start_rel / maxT) * plotW;
+      const w = Math.max(3, ((endT - task.start_rel) / maxT) * plotW);
+      const y = padT + task.worker_id * rowH + 6;
+      const h = rowH - 12;
+
+      ctx.fillStyle = task.true_label === 0 ? "#22c55e" : "#ef4444";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "#0b1220";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, w, h);
+
+      drawnRects.push({ x, y, w, h, task });
+    }
+
+    // Replay playhead
+    if (cursorSec !== null) {
+      const cx = padL + (cursorSec / maxT) * plotW;
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, padT);
+      ctx.lineTo(cx, padT + plotH);
+      ctx.stroke();
+    }
+
+    const accStr = m.accuracy !== null ? ` · Routing Accuracy: ${m.accuracy}%` : "";
+    const timeStr = cursorSec !== null ? ` · Replay t=${cursorSec.toFixed(2)}s (${completedCount}/${m.completed} done)` : "";
+    document.getElementById("timelineSummary").textContent =
+      `Quick Wait: ${m.quick_wait}s · Heavy Wait: ${m.heavy_wait}s · Fairness: ${m.fairness}${accStr}${timeStr}`;
+  }
+
+  function stopReplay() {
+    if (replayAnim) cancelAnimationFrame(replayAnim);
+    replayAnim = null;
+    replayTime = null;
+    document.getElementById("replayBtn").textContent = "▶ Replay Execution";
+  }
+
+  function toggleReplay() {
+    const modeData = appState.modes[activeMode];
+    if (!modeData) return;
+    if (replayAnim) {
+      stopReplay();
+      drawTimeline(null);
+      return;
+    }
+    const maxT = modeData.metrics.elapsed || 2.5;
+    const durationMs = 5500;
+    const startTs = performance.now();
+    document.getElementById("replayBtn").textContent = "■ Stop Replay";
+
+    function step(now) {
+      const frac = Math.min(1, (now - startTs) / durationMs);
+      drawTimeline(frac * maxT);
+      if (frac < 1) {
+        replayAnim = requestAnimationFrame(step);
+      } else {
+        stopReplay();
+        drawTimeline(null);
+      }
+    }
+    replayAnim = requestAnimationFrame(step);
+  }
+
+  function renderCharts() {
+    const area = document.getElementById("chartsArea");
+    if (!appState.charts || appState.charts.length === 0) {
+      area.innerHTML = `<div class="subtitle">Run All 3 Benchmarks to generate graphs.</div>`;
+      return;
+    }
+    const ts = Date.now();
+    area.innerHTML = appState.charts.map(fname => `
+      <a href="/results/${fname}?t=${ts}" target="_blank">
+        <img class="chart-img" src="/results/${fname}?t=${ts}" alt="${fname}">
+      </a>
+    `).join("");
+  }
+
+  function renderAll() {
+    if (!appState.modes[activeMode]) {
+      const avail = Object.keys(appState.modes);
+      if (avail.length > 0) activeMode = avail.includes("smart") ? "smart" : avail[0];
+    }
+    updatePrediction();
+    renderKPIs();
+    renderTimelineTabs();
+    drawTimeline();
+    renderCharts();
+  }
+
+  // Tooltip on timeline hover
+  const canvasEl = document.getElementById("timelineCanvas");
+  const tooltipEl = document.getElementById("tooltip");
+  canvasEl.addEventListener("mousemove", e => {
+    const r = canvasEl.getBoundingClientRect();
+    const mx = e.clientX - r.left;
+    const my = e.clientY - r.top;
+    const hit = drawnRects.find(b => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
+    if (!hit) {
+      tooltipEl.style.display = "none";
+      return;
+    }
+    const t = hit.task;
+    const kind = t.true_label === 0 ? "QUICK" : "HEAVY";
+    const lane = t.predicted_lane === -1 ? "Round-Robin" : (t.predicted_lane === 0 ? "Fast Lane" : "Slow Lane");
+    tooltipEl.innerHTML = `
+      <strong>Task #${t.id} (${kind})</strong><br>
+      Worker ${t.worker_id} · ${lane}<br>
+      Work: ${t.work_ms} ms<br>
+      Wait: ${(t.wait_time * 1000).toFixed(1)} ms<br>
+      Turnaround: ${(t.turnaround_time * 1000).toFixed(1)} ms
+    `;
+    tooltipEl.style.display = "block";
+    tooltipEl.style.left = Math.min(mx + 14, r.width - 175) + "px";
+    tooltipEl.style.top = Math.max(8, my - 40) + "px";
+  });
+  canvasEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "none"; });
+  window.addEventListener("resize", () => drawTimeline(replayTime));
+
+  fetchStatus();
+</script>
+</body>
+</html>
